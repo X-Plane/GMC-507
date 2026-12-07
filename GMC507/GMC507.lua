@@ -8,7 +8,9 @@ unit (folder 3D/) plus a 2D popup; both send the same laminar/gfc500/* commands.
 
 Files (same folder): GMC507.lua (this: lifecycle, commands, datarefs, flight
 loop), gmc507_logic.lua (all behaviour), gmc507_popup.lua (popup),
-gmc507_pick.lua (plugin picking: clicks on the 3D unit), gmc507_face.png (popup
+gmc507_pick.lua (plugin picking: clicks on the 3D unit), gmc507_motion.lua (eased
+movement of the 3D keys, knobs and wheel: a verbatim copy of the E5's efd_motion.lua,
+shared by every unit; do not edit here), gmc507_face.png (popup
 face), config.ini, 3D/ (GMC507.obj and its textures GMC507_ALB.png,
 GMC507_LIT.png, GMC507_NRM.png). Design and limits: see the manual
 (GMC507_Manual.pdf).
@@ -140,6 +142,7 @@ end
 local Logic = load_module("gmc507_logic")
 local Popup = load_module("gmc507_popup")
 local Pick = load_module("gmc507_pick")
+local Motion = load_module("gmc507_motion")
 
 -----------------------------------------------------------------------------
 -- X-Plane access for the logic (a miss is not cached: a script that loads
@@ -197,7 +200,7 @@ function api.now() return api.getf("sim/time/total_running_time_sec") end
 
 function api.forget(n) found[n] = nil end    -- drop a cached handle (the owner script may have recreated it)
 
-local L = Logic.new(api, config)
+local L = Logic.new(api, config, Motion)
 local popup = nil
 local pick_ready = false     -- Pick.init done (once; the windows are made at the first Enable and kept)
 
@@ -232,11 +235,16 @@ local function run_ctl(ref)
     fn()
 end
 
--- one function for every control command
+-- one function for every control command. The action runs on Begin; Begin and End also tell the
+-- logic whether the control is held, so a held key (or knob push) stays down in the 3D model.
 local function ctl_cb(cmd, phase, ref)
+    local name = type(ref) == "number" and ACTIONS[ref] or nil
     if phase == XPLMCommandPhase.xplm_CommandBegin and enabled then
+        if name then L.control_down((name:gsub("^button_", "")), true) end
         local ok, err = pcall(run_ctl, ref)
         if not ok then log("error in control " .. tostring(ref) .. ": " .. tostring(err)) end
+    elseif phase == XPLMCommandPhase.xplm_CommandEnd and name then
+        L.control_down((name:gsub("^button_", "")), false)
     end
     return 1
 end
@@ -301,6 +309,8 @@ local function create_outputs()
     out_float(PREFIX .. "hdg_knob_val", function() return L.knob.hdg end)   -- revolutions, 0..1
     out_float(PREFIX .. "alt_knob_val", function() return L.knob.alt end)
     out_float(PREFIX .. "wheel_val", function() return L.knob.wheel end)
+    out_float(PREFIX .. "hdg_push_anim", function() return L.push_val.hdg end)   -- 0 up .. 1 pushed in
+    out_float(PREFIX .. "alt_push_anim", function() return L.push_val.alt end)
     -- read-only float 0..1 for the 3D lettering, lamps and knob rings (GTX 327 pattern): powered x dimmer level
     -- (logic: L.key_light). 0 when unpowered and after Disable (L.shutdown zeroes it).
     out_float(PREFIX .. "key_light", function() return L.key_light end)
@@ -313,7 +323,7 @@ end
 local loop = nil
 local function loop_cb(elapsed, elapsed_sim, counter, ref)
     local ok, err = pcall(function()
-        L.update()
+        L.update(elapsed)
         if popup then popup.set_powered(L.powered) end
         for _, e in pairs(native) do XLuaSetNumber(e.h, e.get()) end
     end)
@@ -431,7 +441,7 @@ function XPluginEnable()
         return false
     end
     -- registrations handed to the SDK: 20 controls + toggle + listeners, 4 avionics, 1 loop, accessors (lamp, lamp_blink, 12 anims,
-    -- 3 knob values, key_light), 4 per click window
+    -- 3 knob values, 2 knob pushes, key_light), 4 per click window
     local win_cb = (pick_ready and Pick.window_count() or 0) * 4      -- draw, click, cursor, wheel per window
     log(string.format("enabled: %d xLua callbacks (%d commands, %d accessors, 4 avionics, 1 flight loop, %d click window)",
         #my_cmds + 1 + #listeners + #my_drs + 5 + win_cb, #my_cmds + 1 + #listeners, #my_drs, win_cb))

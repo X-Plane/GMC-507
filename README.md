@@ -72,6 +72,8 @@ something it does not do, please open an [Issue](../../issues).
 - Plain xLua 2. Every key, knob and wheel step becomes an X-Plane command; X-Plane's autopilot does the flying.
 - With **clickable** ticked, X-Plane clicks the 3D unit itself. Leave it unticked and a ray test of our own
   (`gmc507_pick.lua`) stands in.
+- Keys and knobs move on a shared easing curve (`gmc507_motion.lua`): a quick click still shows a full press, a
+  held key stays down, and fast spins of a knob stay smooth.
 - The pop-up is a render of the same 3D model, so the two always look alike.
 - The lamp white was taken from photos of a real Garmin GFC 700 mode controller.
 

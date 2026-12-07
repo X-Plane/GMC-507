@@ -52,16 +52,38 @@ local ENTER = {
     vs = SA .. "vertical_speed", vnav = SA .. "vnav",
 }
 
-function Logic.new(api, cfg)
-    local L = { lamp = {}, anim_val = {}, knob = { hdg = 0, alt = 0, wheel = 0 }, act = {}, KEY_INDEX = Logic.KEY_INDEX,
-        powered = true, key_light = 0 }
+-- Motion: gmc507_motion.lua (the shared eased 3D movement, a verbatim copy of the E5's efd_motion.lua)
+function Logic.new(api, cfg, Motion)
+    local L = { lamp = {}, anim_val = {}, knob = { hdg = 0, alt = 0, wheel = 0 }, push_val = { hdg = 0, alt = 0 },
+        act = {}, KEY_INDEX = Logic.KEY_INDEX, powered = true, key_light = 0 }
     for i = 1, #Logic.KEYS do L.lamp[i] = 0 L.anim_val[i] = 0 end
+
+    -- 3D movement (2026-12-07, the E5 feel for every unit): one eased press per key and knob push, one eased
+    -- turn per knob and the pitch wheel. A press shows only when its action ran (powered); it stays down while
+    -- its command is held (GMC507.lua reports begin / end) and always shows in full, even begin + end in one frame.
+    local mo = { key = {}, push = {}, turn = { hdg = Motion.knob(0), alt = Motion.knob(0), wheel = Motion.knob(0) } }
+    -- A new Motion.press() reads as "just pressed" (its down time starts at 0), so its first frames would aim
+    -- down: every key would dip once at load. Settled here through its own update, one minimum-down time with
+    -- the key up: no movement, the file stays a verbatim copy, and this is a no-op once the shared file starts
+    -- a press at rest.
+    local function rest_press()
+        local p = Motion.press()
+        p:update(Motion.KEY_MIN_DOWN_S, false)
+        return p
+    end
+    local function rest_presses()
+        for i = 1, #Logic.KEYS do mo.key[i] = rest_press() end
+        mo.push.hdg, mo.push.alt = rest_press(), rest_press()
+    end
+    rest_presses()
+    local PUSH_ID = { hdg = "hdg_knob_push", alt = "alt_sel_knob_push" }
+    local held, shown = {}, {}       -- control id -> its command is held now / its press is being shown
+    local last_now = nil
 
     local lvl_latch = false
     local prev_servos, prev_speed, prev_vvi = nil, nil, nil     -- nil = not seen yet (seeded by the first update)
     local flash_until = 0
     local disc_pending = false
-    local anim_until = {}
     local orig_step = {}
     local installed_try, installed_wrote = -1e9, false
     local cap_warned, prev_port_ver = false, nil
@@ -89,7 +111,17 @@ function Logic.new(api, cfg)
         if cfg.log_keys ~= 0 then api.log("fire " .. c) end
         api.fire(c)
     end
-    local function pulse(id) anim_until[id] = api.now() + 0.12 end
+    -- a key or knob push whose action ran: shown from now until its command ends (or at once, a short click)
+    local function pulse(id)
+        shown[id] = true
+        local i = Logic.KEY_INDEX[id]
+        if i then mo.key[i]:hit() elseif id == PUSH_ID.hdg then mo.push.hdg:hit() else mo.push.alt:hit() end
+    end
+    -- GMC507.lua: a control's command began (true) or ended (false)
+    function L.control_down(id, down)
+        held[id] = down or nil
+        if not down then shown[id] = nil end
+    end
 
     -- LVL: no status of its own; lit from the return_to_level listener until
     -- another mode is active or AP and FD are both off (M section 2)
@@ -120,8 +152,8 @@ function Logic.new(api, cfg)
     end
 
     local function bump(which, dir)
-        -- the 3D model's ANIM_rotate keys are in revolutions (1.0 = 360 deg, loops at 1.0)
-        L.knob[which] = (L.knob[which] + dir * cfg.knob_anim_deg / 360) % 1
+        -- eased by mo.turn; L.knob (revolutions, what the 3D model and the popup read) follows in update()
+        mo.turn[which]:turn(dir * cfg.knob_anim_deg)
     end
 
     -- greyed controls (popup and 3D model): FD key while AP on, wheel while FD off
@@ -193,6 +225,7 @@ function Logic.new(api, cfg)
     L.act.hdg_knob_left = function() fire(SA .. "heading_down") bump("hdg", -1) end
     L.act.hdg_knob_right = function() fire(SA .. "heading_up") bump("hdg", 1) end
     L.act.hdg_knob_push = function()
+        pulse("hdg_knob_push")
         if st("track_status") == 2 then
             -- L5: heading_sync syncs the heading; in TRK sync to the ground track
             local t
@@ -220,7 +253,7 @@ function Logic.new(api, cfg)
     end
     L.act.alt_sel_knob_left = function() alt_sel(SA .. "altitude_down") bump("alt", -1) end
     L.act.alt_sel_knob_right = function() alt_sel(SA .. "altitude_up") bump("alt", 1) end
-    L.act.alt_sel_knob_push = function() alt_sel(SA .. "altitude_sync") end
+    L.act.alt_sel_knob_push = function() pulse("alt_sel_knob_push") alt_sel(SA .. "altitude_sync") end
 
     ---------------------------------------------------------------- wheel
     -- current vertical mode, first hit wins (M section 1.16)
@@ -298,17 +331,23 @@ function Logic.new(api, cfg)
     function L.shutdown()
         for name, v in pairs(orig_step) do api.setf(name, v) end
         orig_step = {}
-        -- unpowered: lamps and key animations go dark (the 3D model reads these datarefs)
+        -- unpowered: lamps go dark, keys and knob pushes are up at once (the 3D model reads these datarefs)
+        rest_presses()
+        held, shown, last_now = {}, {}, nil
         for i = 1, #Logic.KEYS do L.lamp[i] = 0 L.anim_val[i] = 0 end
+        L.push_val.hdg, L.push_val.alt = 0, 0
         L.powered, L.key_light = false, 0
     end
 
     local function tri(v) return v >= 2 and 2 or (v == 1 and 1 or 0) end
     local function max2(a, b) return a > b and a or b end
 
-    -- once per frame
-    function L.update()
+    -- once per frame; dt = seconds since the last frame (the flight loop's elapsed time; without it, sim time)
+    function L.update(dt)
         local now = api.now()
+        if dt == nil then dt = last_now and (now - last_now) or 0 end
+        last_now = now
+        if dt < 0 then dt = 0 end
         local sv = servos()
         L.powered = read_power()
         L.key_light = read_key_light()
@@ -348,7 +387,7 @@ function Logic.new(api, cfg)
         local l = L.lamp
         if not L.powered then
             -- no power: the unit is dark; the lamps resume from the autopilot state when power returns
-            for k = 1, #Logic.KEYS do l[k] = 0 L.anim_val[k] = 0 end
+            for k = 1, #Logic.KEYS do l[k] = 0 end
         else
             l[1] = sv and 2 or (now < flash_until and 3 or 0)
             l[2] = fd_on() and 2 or 0
@@ -362,11 +401,17 @@ function Logic.new(api, cfg)
             l[10] = st("altitude_hold_status") == 2 and 2 or 0
             l[11] = vvi == 2 and 2 or 0
             l[12] = tri(st("vnav_status"))
-
-            for i, k in ipairs(Logic.KEYS) do
-                L.anim_val[i] = (anim_until[k] and now < anim_until[k]) and 1 or 0
-            end
         end
+
+        -- 3D movement. Unpowered no action runs and nothing is held: a key still down (power lost while it was
+        -- held) eases back up.
+        for i, k in ipairs(Logic.KEYS) do
+            L.anim_val[i] = mo.key[i]:update(dt, (L.powered and held[k] and shown[k]) and true or false)
+        end
+        for w, id in pairs(PUSH_ID) do
+            L.push_val[w] = mo.push[w]:update(dt, (L.powered and held[id] and shown[id]) and true or false)
+        end
+        for w, t in pairs(mo.turn) do L.knob[w] = t:update(dt) / 360 end
 
         -- gfc500/installed belongs to the G5; we never create it. Once a second:
         -- decide the target, re-find the dataref (the G5 may have reloaded and recreated
