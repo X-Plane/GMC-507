@@ -50,7 +50,8 @@ This README stays short on purpose. One place to update, one place to look.
 1. Copy `GMC507/` to `<aircraft>/plugins/xlua/scripts/GMC507/`. The zip on the [Releases](../../releases) page
    holds just this folder.
 2. In Plane Maker, **Standard > Objects**, add `../plugins/xlua/scripts/GMC507/3D/GMC507.obj` as an ordinary
-   object (not the cockpit object). Put its origin about 6 mm behind the panel face and it sits flush.
+   object (not the cockpit object) and tick **clickable** (tested in X-Plane 12.4.4); the click regions are
+   then ready. Put its origin about 6 mm behind the panel face and it sits flush.
 3. Make sure the aircraft's autopilot uses the GFC-700 logic.
 4. Go fly. `laminar/gmc507/popup_toggle` opens the pop-up.
 
@@ -69,7 +70,8 @@ something it does not do, please open an [Issue](../../issues).
 ## Under the hood
 
 - Plain xLua 2. Every key, knob and wheel step becomes an X-Plane command; X-Plane's autopilot does the flying.
-- X-Plane only clicks the cockpit object, so the 3D unit is clicked by a ray test of our own (`gmc507_pick.lua`).
+- With **clickable** ticked, X-Plane clicks the 3D unit itself. Leave it unticked and a ray test of our own
+  (`gmc507_pick.lua`) stands in.
 - The pop-up is a render of the same 3D model, so the two always look alike.
 - The lamp white was taken from photos of a real Garmin GFC 700 mode controller.
 

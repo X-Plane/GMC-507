@@ -25,19 +25,20 @@ Mouse wheel (X-Plane's native rule, the same as Laminar's SR22 and SF50): scroll
 command, for the rings and the pitch wheel alike. For the pitch wheel (DN listed first) scroll up = wheel_dn
 = NOSE DN, scroll down = wheel_up (Eric, 2026-11-13); see on_wheel.
 
-X-Plane only picks OBJ manipulators from the aircraft's ONE cockpit object
-(OBJ8 spec: "Only triangles in the cockpit object can be in the manipulation
-plane"). GMC507.obj is attached as an ordinary object so that any aircraft can
-take it without giving up its own cockpit object; its manipulators are
-therefore ignored by X-Plane, and this module emulates them:
+GMC507.obj is attached as an ordinary object so that any aircraft can take it
+without giving up its own cockpit object. With Plane Maker's "clickable" box
+ticked for that object (.acf _obj_flags bit 16384, X-Plane 12.4.4) X-Plane picks
+its manipulators itself. Without it (or in an older X-Plane) only the ONE cockpit
+object is picked, as the OBJ8 spec still says, and this module is the fallback that
+emulates them:
 
   * GMC507.obj is read at start-up: every ATTR_manip_* batch (type, cursor,
     commands, triangles with the static part of their animation).
   * The .acf is read for the slot(s) that attach GMC507.obj: offset, rotation,
     hide dataref. Plugin picking switches itself off for a slot that X-Plane
-    can already pick natively (the slot IS the cockpit object, or the host
-    cockpit object already carries the GMC 507 click regions), so nothing ever
-    fires twice.
+    can already pick natively (the slot is "clickable", or IS the cockpit object,
+    or the host cockpit object already carries the GMC 507 click regions), so
+    nothing ever fires twice.
   * Every frame the manipulator groups (knob, power button) are projected with
     the 3D-cockpit camera; one small, invisible, undecorated window is laid
     tightly over each group (clipped to the screen; any size, so a zoomed-in
@@ -66,6 +67,7 @@ local P = {}
 
 local U, log, config
 local FT = 0.3048
+local MIN_NATIVE_BUILD = 124400   -- X-Plane 12.4.4: the first version whose "clickable" box was seen working
 
 local slots = {}        -- attached GMC507.obj instances: base offset (m, CG frame), rotation, hide dataref
 local groups = {}       -- manipulator groups: { batches = {...}, corners = {...}, win = window }
@@ -747,6 +749,9 @@ function P.load(obj_path, acf_path)
         return
     end
     local injected = cockpit_file and file_contains(cockpit_file, "GMC507 2026 click regions") or false
+    -- X-Plane's build, e.g. 124418 for 12.4.4-r1 (0 if unknown: then the clickable box is trusted)
+    local hb = XPLMFindDataRef("sim/version/xplane_internal_version")
+    local build = hb and XPLMGetDatai(hb) or 0
     table.sort(matches)
     for _, n in ipairs(matches) do
         local o = obja[n]
@@ -766,12 +771,21 @@ function P.load(obj_path, acf_path)
         }
         if (flags % 4096) >= 2048 then
             s.on, s.why = false, "slot is the cockpit object (native clicks)"
+        elseif (flags % 32768) >= 16384 then
+            -- Plane Maker's "clickable" box (bit 16384, X-Plane 12.4.4): X-Plane picks this slot's
+            -- manipulators itself; picking it here as well would fire every command twice. An older
+            -- X-Plane was never seen to do so, so there the box is ignored and the plugin picks.
+            if build == 0 or build >= MIN_NATIVE_BUILD then
+                s.on, s.why = false, "slot is clickable in Plane Maker (native clicks)"
+            else
+                s.why = string.format("slot is clickable, but X-Plane build %d is older than 12.4.4: plugin picking", build)
+            end
         elseif injected and config.pick_mode ~= 2 then
             s.on, s.why = false, "cockpit object already has the GMC 507 click regions"
         end
         slots[#slots + 1] = s
         log(string.format("pick: %s slot %d at (%.3f, %.3f, %.3f) m from CG: %s", obj_path, n,
-            s.base[1], s.base[2], s.base[3], s.on and "plugin picking" or s.why))
+            s.base[1], s.base[2], s.base[3], s.why or "plugin picking"))
     end
 
     -- group the batches, resolve commands, cache vertices for the window rects
@@ -927,6 +941,7 @@ function P.update()
                     -- self-test: the projected centre of each batch must pick that batch
                     for _, bt in ipairs(g.batches) do
                         local s1 = slots[1]
+                        for _, s in ipairs(slots) do if s.on then s1 = s break end end
                         local pt = bt.center
                         if bt.kind == "pair" then
                             -- rim: a point 90 % of the way to its outermost vertex (right side)

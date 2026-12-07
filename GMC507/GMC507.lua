@@ -26,8 +26,8 @@ Deviations from the real 507 that this code knowingly accepts (details: the manu
   - No MET, CWS, TO/GA, ESP, trim, disconnect annunciations or sounds.
   - The popup has no scroll wheel: knob halves click left/right, centre = push.
 
-3D clicks: X-Plane only picks manipulators of the cockpit object, so GMC507.obj (attached
-as a misc object, acf _obja/51) is clicked by gmc507_pick.lua (copied from G5's g5_pick.lua).
+3D clicks: tick "clickable" for GMC507.obj in Plane Maker and X-Plane clicks it natively.
+Without that box, gmc507_pick.lua (copied from G5's g5_pick.lua) clicks it instead.
 
 Copyright (c) 2026 Eric Xu / Laminar Research. MIT License, see LICENSE.
 --]]
