@@ -95,7 +95,9 @@ local Press = {}
 Press.__index = Press
 
 function M.press()
-    return setmetatable({ tw = M.tween(0), was_down = false, down_s = 0, hit_pending = false }, Press)
+    -- down_s starts "long ago": a new key is at rest, not inside a quick click's min-down time
+    -- (it was 0 until 12-07, which made every key dip once at load; found by the GMC507 project)
+    return setmetatable({ tw = M.tween(0), was_down = false, down_s = math.huge, hit_pending = false }, Press)
 end
 
 -- a press began: shown in full even when it ends before the next update
