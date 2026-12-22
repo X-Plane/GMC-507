@@ -31,7 +31,7 @@ Deviations from the real 507 that this code knowingly accepts (details: the manu
 3D clicks: tick "clickable" for GMC507.obj in Plane Maker and X-Plane clicks it natively.
 Without that box, gmc507_pick.lua (copied from G5's g5_pick.lua) clicks it instead.
 
-Copyright (c) 2026 Eric Xu / Laminar Research. MIT License, see LICENSE.
+Copyright (c) 2026 Eric Xu / Laminar Research. X-Plane Add-on License 1.0, see LICENSE.
 --]]
 
 require("XPLMDefs")

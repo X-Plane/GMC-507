@@ -1,16 +1,52 @@
-MIT License
+X-Plane Add-on License, version 1.0
 
 Copyright (c) 2026 Laminar Research
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Definitions
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+"Software" means the source code, artwork, 3D models, fonts, documentation
+and other files that come with this license.
+
+"X-Plane" means the X-Plane flight simulator from Laminar Research, in any
+version and on any platform, and the tools that come with it, such as
+Plane Maker.
+
+"X-Plane Add-on" means an aircraft, plugin, scenery package or other
+product that runs in X-Plane, or that operates only together with X-Plane.
+
+2. Permission
+
+Permission is hereby granted, free of charge, to any person who obtains a
+copy of the Software, to use, copy, modify, merge, publish and distribute
+the Software, and to sell copies of it, subject to the conditions below.
+
+3. Conditions
+
+a) X-Plane only. You may use the Software, any part of it, or any work
+   based on it, only in X-Plane or as part of an X-Plane Add-on. You may
+   not use, adapt or port it for any other simulator, game, application
+   or device.
+
+b) Notice. You must include the above copyright notice and this license in
+   all copies or substantial portions of the Software, modified or not.
+
+c) Modified versions in add-ons. You may modify the Software and include
+   it, modified or not, in an X-Plane Add-on. You do not have to publish
+   the source code of your modified version. You may sublicense it under
+   the license terms of your X-Plane Add-on. Those terms must not permit
+   a use that condition (a) forbids.
+
+d) Other distribution. In all other cases, you may distribute the
+   Software, modified or not, only under this license.
+
+e) No trademark rights. This license does not grant the right to use the
+   names, logos or trademarks of Laminar Research, X-Plane, or any third
+   party.
+
+f) Termination. If you do not obey a condition of this license, your
+   rights under this license end automatically.
+
+4. Disclaimer
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,

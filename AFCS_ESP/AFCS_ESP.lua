@@ -23,7 +23,7 @@
 * (no module may share AFCS_ESP.lua's name in another case: Windows file
 * names ignore case)
 *****************************************************************************************
-*        Copyright (c) 2026 Eric Xu / Laminar Research. MIT License, see LICENSE.
+*        Copyright (c) 2026 Eric Xu / Laminar Research. X-Plane Add-on License 1.0, see LICENSE.
 *****************************************************************************************
 --]]
 

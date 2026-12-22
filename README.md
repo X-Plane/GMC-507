@@ -106,4 +106,6 @@ endorsed by Garmin.
 
 ## License
 
-MIT; see [LICENSE](LICENSE).
+Released under the X-Plane Add-on License, version 1.0 (see [LICENSE](LICENSE)): you may use, modify and
+redistribute it, but only in X-Plane or as part of an X-Plane add-on. The license grants no rights to the Garmin,
+GFC or GMC trademarks.
