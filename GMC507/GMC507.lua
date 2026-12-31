@@ -49,6 +49,7 @@ local function log(msg) print("[GMC507] " .. tostring(msg)) end
 local config = {
     ap_type = "digital",
     min_engage_kias = 0,
+    allow_other_ap = 0,        -- 0 = display only when the autopilot type is not GFC-700 (2)
     popup_at_start = 0,
     disc_flash_s = 3,
     alt_sel_step_ft = 100,

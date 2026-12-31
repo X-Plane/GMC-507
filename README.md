@@ -52,7 +52,8 @@ This README stays short on purpose. One place to update, one place to look.
 2. In Plane Maker, **Standard > Objects**, add `../plugins/xlua/scripts/GMC507/3D/GMC507.obj` as an ordinary
    object (not the cockpit object) and tick **clickable** (tested in X-Plane 12.4.4); the click regions are
    then ready. Put its origin about 6 mm behind the panel face and it sits flush.
-3. Make sure the aircraft's autopilot uses the GFC-700 logic.
+3. Make sure the aircraft's autopilot uses the GFC-700 logic. With any other type (a KAP 140, for example) the unit
+   only displays and leaves the autopilot alone; `allow_other_ap` in `config.ini` changes that.
 4. Go fly. `laminar/gmc507/popup_toggle` opens the pop-up.
 
 Want ESP too? Copy `AFCS_ESP/` next to it (it has its own zip on the Releases page) and read

@@ -25,6 +25,7 @@ local HPATH_TRUE = "sim/flightmodel/position/hpath"
 local MAG_VAR = "sim/flightmodel/position/magnetic_variation"
 local ALT_STEP = "sim/aircraft/autopilot/alt_step_ft"   -- note: sim/aircraft/..., not aircraft/...
 local VVI_STEP = "sim/aircraft/autopilot/vvi_step_ft"
+local AP_TYPE = "sim/aircraft/autopilot/preconfigured_ap_type"
 -- power and brightness (2026-11-18). Powered = the autopilot computer has power (0 = none; follows the avionics
 -- master). Brightness = X-Plane's pilot panel dimmer. key_light = powered x level, the one value the 3D model and
 -- the popup read (the GTX 327 pattern, laminar/gfc500/key_light). The 3D model used to map the dimmer itself with
@@ -84,7 +85,7 @@ function Logic.new(api, cfg, Motion)
     local prev_servos, prev_speed, prev_vvi = nil, nil, nil     -- nil = not seen yet (seeded by the first update)
     local flash_until = 0
     local disc_pending = false
-    local orig_step = {}
+    local orig_step, owner = {}, nil
     local installed_try, installed_wrote = -1e9, false
     local cap_warned, prev_port_ver = false, nil
     local PORT = "laminar/afcs/"
@@ -107,7 +108,13 @@ function Logic.new(api, cfg, Motion)
     local function st(n) return api.geti(AP .. n) end
     local function servos() return st("servos_on") ~= 0 end
     local function fd_on() return st("flight_director_mode") > 0 end
+    -- X-Plane has one autopilot. With a type other than GFC-700 (2) it belongs to another unit in the panel (KAP 140,
+    -- S-TEC 55X): the lamps still show it and keys and knobs still move, but nothing is sent or written to it.
+    -- fire() and set_ap() are the only ways out to the autopilot.
+    local function is_ours() return cfg.allow_other_ap ~= 0 or api.geti(AP_TYPE) == 2 end
+    local function set_ap(name, v) if is_ours() then api.setf(name, v) end end
     local function fire(c)
+        if not is_ours() then return end
         if cfg.log_keys ~= 0 then api.log("fire " .. c) end
         api.fire(c)
     end
@@ -234,7 +241,7 @@ function Logic.new(api, cfg, Motion)
             else
                 t = api.getf(HPATH_TRUE) - api.getf(MAG_VAR)
             end
-            api.setf(AP .. "heading_dial_deg_mag_pilot", t % 360)
+            set_ap(AP .. "heading_dial_deg_mag_pilot", t % 360)
         else
             fire(SA .. "heading_sync")
         end
@@ -305,7 +312,35 @@ function Logic.new(api, cfg, Motion)
     function L.on_disc() disc_pending = true end
 
     ---------------------------------------------------------------- lifecycle
-    -- one-time step settings, restored by shutdown() (M 1.15, plan A)
+    -- step settings (M 1.15, plan A): written while the autopilot is ours, restored by shutdown() or when its type
+    -- changes. A step another unit has set in the meantime is left alone.
+    local STEPS = {}
+    local function restore_steps()
+        for name, v in pairs(orig_step) do
+            if is_ours() or api.getf(name) == STEPS[name] then api.setf(name, v) end
+        end
+        orig_step = {}
+    end
+    local function check_owner()
+        local o = is_ours()
+        if o == owner then return end
+        owner = o
+        restore_steps()
+        if o then
+            STEPS = { [ALT_STEP] = cfg.alt_sel_step_ft, [VVI_STEP] = cfg.vs_wheel_fpm }
+            for name, v in pairs(STEPS) do
+                if api.has(name) and v > 0 then
+                    orig_step[name] = api.getf(name)
+                    api.setf(name, v)
+                end
+            end
+        end
+        local t = api.geti(AP_TYPE)
+        if t ~= 2 then
+            api.log("WARNING: autopilot type is " .. t .. ", not GFC-700 (2): " .. (o and "the key table assumes GFC-700 logic"
+                or "display only, nothing is sent to the autopilot"))
+        end
+    end
     function L.setup()
         -- Review C3 (2026-11-13): edge state belongs to one enabled session. After a Disable / Enable the
         -- autopilot may have changed meanwhile; the first frame only SEEDS the previous values, so it cannot
@@ -315,22 +350,11 @@ function Logic.new(api, cfg, Motion)
         flash_until, disc_pending = 0, false
         L.powered = read_power()
         L.key_light = read_key_light()
-        local function put(name, v)
-            if api.has(name) and v > 0 then
-                orig_step[name] = api.getf(name)
-                api.setf(name, v)
-            end
-        end
-        put(ALT_STEP, cfg.alt_sel_step_ft)
-        put(VVI_STEP, cfg.vs_wheel_fpm)
-        local t = api.geti("sim/aircraft/autopilot/preconfigured_ap_type")
-        if t ~= 2 then
-            api.log("WARNING: autopilot type is " .. t .. ", not GFC-700 (2): the key table assumes GFC-700 logic")
-        end
+        check_owner()
     end
     function L.shutdown()
-        for name, v in pairs(orig_step) do api.setf(name, v) end
-        orig_step = {}
+        restore_steps()
+        owner = nil
         -- unpowered: lamps go dark, keys and knob pushes are up at once (the 3D model reads these datarefs)
         rest_presses()
         held, shown, last_now = {}, {}, nil
@@ -348,6 +372,7 @@ function Logic.new(api, cfg, Motion)
         if dt == nil then dt = last_now and (now - last_now) or 0 end
         last_now = now
         if dt < 0 then dt = 0 end
+        check_owner()
         local sv = servos()
         L.powered = read_power()
         L.key_light = read_key_light()
@@ -376,10 +401,10 @@ function Logic.new(api, cfg, Motion)
         local vvi, spd = st("vvi_status"), st("speed_status")
         if prev_vvi == nil then prev_vvi, prev_speed = vvi, spd end
         if vvi == 2 and prev_vvi ~= 2 then
-            api.setf(AP .. "vvi_dial_fpm", math.floor(api.getf(AP .. "vvi_dial_fpm") / 100 + 0.5) * 100)
+            set_ap(AP .. "vvi_dial_fpm", math.floor(api.getf(AP .. "vvi_dial_fpm") / 100 + 0.5) * 100)
         end
         if spd == 2 and prev_speed ~= 2 then
-            api.setf(AP .. "airspeed_dial_kts", math.floor(api.getf(AP .. "airspeed_dial_kts") + 0.5))
+            set_ap(AP .. "airspeed_dial_kts", math.floor(api.getf(AP .. "airspeed_dial_kts") + 0.5))
         end
         prev_vvi, prev_speed = vvi, spd
 
